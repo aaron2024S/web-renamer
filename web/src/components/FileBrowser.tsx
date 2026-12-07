@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type MouseEvent } from 'react';
 import clsx from 'clsx';
 import {
   ArrowUp,
@@ -10,10 +10,12 @@ import {
   Folder,
   FolderOpen,
   ListFilter,
+  Square,
   Trash2,
   X,
 } from 'lucide-react';
 import { useStore } from '../store';
+import type { BrowseEntry } from '../types';
 import { Empty, Spinner } from './ui';
 import { formatBytes, formatTime } from '../lib/format';
 
@@ -24,13 +26,52 @@ export function FileBrowser() {
   const addEntries = useStore((s) => s.addEntries);
   const queue = useStore((s) => s.queue);
   const removeFromQueue = useStore((s) => s.removeFromQueue);
+  const removeEntries = useStore((s) => s.removeEntries);
   const clearQueue = useStore((s) => s.clearQueue);
   const [showHidden, setShowHidden] = useState(false);
   const [tab, setTab] = useState<'browse' | 'queue'>('browse');
 
+  // Shift 连选的锚点：记录上一次点过的行在「当前可见列表」里的下标
+  const anchorRef = useRef<number | null>(null);
+
   const queued = useMemo(() => new Set(queue.map((q) => q.path)), [queue]);
   const entries = (browse?.entries ?? []).filter((e) => showHidden || !e.hidden);
   const filesInDir = entries.filter((e) => !e.dir);
+  const allQueued = filesInDir.length > 0 && filesInDir.every((e) => queued.has(e.path));
+
+  // 换目录或切换「显示隐藏文件」后，列表下标失效，锚点要清掉
+  useEffect(() => {
+    anchorRef.current = null;
+  }, [browse?.path, showHidden]);
+
+  const toggleOne = (path: string) => {
+    if (queued.has(path)) removeFromQueue(path);
+    else {
+      const target = entries.find((e) => e.path === path);
+      if (target) addEntries([target]);
+    }
+  };
+
+  const handleFileClick = (entry: BrowseEntry, index: number, ev: MouseEvent) => {
+    // Shift：把锚点到当前行之间（含两端）的文件整段勾上/取消
+    if (ev.shiftKey && anchorRef.current !== null && anchorRef.current !== index) {
+      ev.preventDefault();
+      const anchor = anchorRef.current;
+      const [from, to] = anchor < index ? [anchor, index] : [index, anchor];
+      const range = entries
+        .slice(from, to + 1)
+        .filter((x) => !x.dir)
+        .map((x) => x.path);
+      if (range.length > 0) {
+        if (queued.has(entry.path)) removeEntries(range);
+        else addEntries(entries.slice(from, to + 1).filter((x) => !x.dir));
+      }
+      return;
+    }
+    // 普通点击 / Ctrl(⌘) 点击：单个切换
+    toggleOne(entry.path);
+    anchorRef.current = index;
+  };
 
   const currentPathInQueue = browse
     ? queue.filter((q) => q.path.toLowerCase().startsWith((browse.path + '/').toLowerCase()))
@@ -84,10 +125,14 @@ export function FileBrowser() {
             <button
               className="btn btn-sm"
               disabled={filesInDir.length === 0}
-              title="把当前目录下的所有文件加入列表"
-              onClick={() => addEntries(filesInDir)}
+              title={allQueued ? '把当前目录下的所有文件移出列表' : '把当前目录下的所有文件加入列表'}
+              onClick={() => {
+                if (allQueued) removeEntries(filesInDir.map((f) => f.path));
+                else addEntries(filesInDir);
+                anchorRef.current = null;
+              }}
             >
-              <FilePlus2 size={13} /> 全部添加
+              {allQueued ? <X size={13} /> : <FilePlus2 size={13} />} {allQueued ? '全部移除' : '全部添加'}
             </button>
           </div>
 
@@ -100,16 +145,24 @@ export function FileBrowser() {
               <Empty icon={<Folder size={26} />} title="这个目录是空的" hint="上传或放入文件后再回来看看。" />
             ) : (
               <ul className="p-1.5">
-                {entries.map((e) => {
+                {entries.map((e, i) => {
                   const inQueue = queued.has(e.path);
                   return (
                     <li key={e.path}>
                       <div
                         className={clsx(
-                          'row-hover group flex cursor-pointer items-center gap-2.5 rounded-lg px-2.5 py-1.5',
+                          'row-hover group flex cursor-pointer select-none items-center gap-2.5 rounded-lg px-2.5 py-1.5',
                           inQueue && 'bg-[var(--accent-soft)]',
                         )}
-                        onClick={() => (e.dir ? navigate(e.path) : addEntries([e]))}
+                        title={
+                          e.dir
+                            ? e.name
+                            : `${e.name}\n点击：加入 / 移出列表\nShift+点击：从上次点击的位置整段勾选或取消`
+                        }
+                        onMouseDown={(ev) => {
+                          if (ev.shiftKey) ev.preventDefault();
+                        }}
+                        onClick={(ev) => (e.dir ? navigate(e.path) : handleFileClick(e, i, ev))}
                       >
                         <span className="flex-none" style={{ color: e.dir ? 'var(--accent)' : 'var(--muted)' }}>
                           {e.dir ? <Folder size={16} /> : <FileIcon size={15} />}
@@ -118,7 +171,15 @@ export function FileBrowser() {
                         {!e.dir && (
                           <span className="muted mono flex-none text-[11px]">{formatBytes(e.size)}</span>
                         )}
-                        {inQueue && <CheckSquare size={14} style={{ color: 'var(--accent)' }} className="flex-none" />}
+                        {!e.dir &&
+                          (inQueue ? (
+                            <CheckSquare size={14} style={{ color: 'var(--accent)' }} className="flex-none" />
+                          ) : (
+                            <Square
+                              size={14}
+                              className="flex-none opacity-0 transition-opacity group-hover:opacity-40"
+                            />
+                          ))}
                       </div>
                     </li>
                   );

@@ -75,6 +75,7 @@ interface State {
   navigate: (path?: string) => Promise<void>;
   addEntries: (entries: BrowseEntry[]) => void;
   removeFromQueue: (path: string) => void;
+  removeEntries: (paths: string[]) => void;
   clearQueue: () => void;
 
   addRule: (type: RuleType) => void;
@@ -257,6 +258,12 @@ export const useStore = create<State>((set, get) => ({
 
   removeFromQueue(path) {
     set({ queue: get().queue.filter((q) => q.path !== path) });
+  },
+
+  removeEntries(paths) {
+    if (paths.length === 0) return;
+    const drop = new Set(paths);
+    set({ queue: get().queue.filter((q) => !drop.has(q.path)) });
   },
 
   clearQueue() {

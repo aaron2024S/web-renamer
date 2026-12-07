@@ -24,12 +24,14 @@ export default function App() {
   }, [bootstrap]);
 
   // 规则或文件变化后自动刷新预览（防抖）
+  // 用路径签名而不是 queue.length：勾选/取消一组后数量可能不变，但内容变了
   const rulesKey = JSON.stringify(rules);
+  const queueKey = queue.map((q) => q.path).join('\n');
   useEffect(() => {
     if (!ready || !authenticated) return;
     const t = setTimeout(() => void runPreview(), 260);
     return () => clearTimeout(t);
-  }, [queue.length, rulesKey, ready, authenticated, runPreview]);
+  }, [queueKey, rulesKey, ready, authenticated, runPreview]);
 
   if (!ready) {
     return (
