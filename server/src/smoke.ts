@@ -11,6 +11,7 @@ import { buildPlan } from './rename/planner.js';
 import { applyPlan, undoJournal } from './rename/executor.js';
 import type { PlanItem, Rule } from './types.js';
 import type { RuleType } from './types.js';
+import { RULE_TYPES } from './rules/schema.js';
 
 let passed = 0;
 function ok(name: string) {
@@ -300,6 +301,30 @@ async function main() {
     assert.strictEqual(p12.items[0].dstName, 'name.txt');
 
     ok('remove/last、replace/last、insert 锚点、$-1、letters/roman 编号、追加扩展名、strip 位置、括号清理、去零、用户输入、区间删到末尾');
+  }
+
+
+  console.log('12) 表单文案（提示只讲用法，不复述选项）');
+  {
+    for (const meta of RULE_TYPES) {
+      const selectLabels = meta.fields
+        .filter((f) => f.type === 'select')
+        .flatMap((f) => f.options ?? [])
+        .map((o) => o.label);
+      for (const f of meta.fields) {
+        if (!f.help) continue;
+        assert.ok(
+          !/方式=|模式=/.test(f.help),
+          `${meta.type}.${f.key} 的提示在复述选项：${f.help}`,
+        );
+        const echoed = selectLabels.find((l) => l.length >= 2 && f.help!.includes(l));
+        assert.ok(
+          !echoed,
+          `${meta.type}.${f.key} 的提示复述了下拉选项「${echoed}」：${f.help}`,
+        );
+      }
+    }
+    ok('17 种规则的字段提示都没有复述下拉选项');
   }
 
   console.log(`\n全部通过：${passed} 项\n`);

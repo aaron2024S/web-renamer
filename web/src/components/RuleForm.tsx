@@ -19,6 +19,9 @@ function fieldVisible(type: string, key: string, params: Record<string, any>): b
     if (key === 'join') return params.mode !== 'template';
   }
   if (type === 'pinyin' && key === 'separator') return params.mode === 'full';
+  // 分词符号只影响「每词首字母大写 / 首字母大写」，其余模式不显示
+  if (type === 'case' && key === 'separators')
+    return params.mode === 'title' || params.mode === 'capitalize';
   if (type === 'date' && key === 'join') return params.mode === 'prefix' || params.mode === 'suffix';
   if (type === 'strip' && key === 'where') return !!params.removeChars;
   if (type === 'serialize' && key === 'at') return params.mode === 'index';
